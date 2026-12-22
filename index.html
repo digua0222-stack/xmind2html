@@ -71,7 +71,8 @@
   }
   .tabs button.active { color: var(--c-text); font-weight: 600; border-bottom-color: var(--c-sel); }
 
-  #viewport { flex: 1; overflow: auto; position: relative; }
+  #viewport { flex: 1; overflow: auto; position: relative; cursor: grab; }
+  #viewport.panning { cursor: grabbing; }
   #canvas { position: relative; display: inline-block; padding: 40px 60px; transform-origin: 0 0; }
   #wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
   #wires path { fill: none; stroke-width: 1.5; }
@@ -151,6 +152,15 @@
     background: var(--c-sel); color: #fff;
   }
   .welcome-card button:hover { filter: brightness(1.1); }
+  .welcome-card button.ghost-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-left: 10px;
+    background: transparent; color: var(--c-sel);
+    border: 1px solid var(--c-sel);
+  }
+  .welcome-card button.ghost-btn:hover {
+    background: color-mix(in srgb, var(--c-sel) 12%, transparent);
+  }
   .welcome-hint { margin-top: 20px; font-size: 12px; color: var(--c-sub); opacity: .8; }
 
   /* 整窗拖拽提示 */
@@ -175,6 +185,7 @@
     <button id="btnSibling" title="为选中节点添加同级节点（Enter）">+ 同级</button>
     <button id="btnRename" title="重命名选中节点（F2 / 双击）">重命名</button>
     <button id="btnNote" title="编辑选中节点备注">备注</button>
+    <button id="btnColor" title="自定义选中节点配色（再次点击可恢复默认配色）">配色</button>
     <button id="btnDelete" title="删除选中节点（Delete）">删除</button>
     <span class="sep"></span>
     <button id="btnUndo" title="撤销（Ctrl+Z）">撤销</button>
@@ -182,12 +193,15 @@
     <span class="sep"></span>
     <button id="btnImport" title="打开一份 .xmind 文件">导入 .xmind</button>
     <button id="btnExport" title="把当前编辑结果导出为新的独立 HTML">导出 HTML</button>
+    <button id="btnExportMd" title="把当前编辑结果导出为 Markdown 大纲">导出 Markdown</button>
+    <button id="btnSaveAs" title="把当前脑图另存为 .xmind 文件（支持的浏览器可自选保存位置）">另存为</button>
     <button id="btnReset" title="清除本地编辑，恢复原始内容">重置</button>
     <span class="sep"></span>
     <button id="btnTheme" title="切换深色 / 浅色主题">浅色</button>
     <button id="zoomOut" title="缩小">－</button>
     <button id="zoomReset" title="重置缩放">100%</button>
     <button id="zoomIn" title="放大">＋</button>
+    <button id="btnHome" title="回到视角原点（滚动位置归位）">归位</button>
     <button id="expandAll">全部展开</button>
     <button id="collapseAll">收起细节</button>
   </div>
@@ -200,12 +214,20 @@
   </div>
 </div>
 <input type="file" id="fileInput" accept=".xmind" style="display:none">
+<input type="color" id="colorInput" style="display:none">
 <div id="welcome">
   <div class="welcome-card">
     <div class="welcome-title">xmind2html</div>
     <div class="welcome-sub">把 .xmind 文件拖到这里，立即变成可编辑的网页脑图<br>支持增删改、拖拽移动、撤销重做、导出分享</div>
     <button id="btnPick">选择 .xmind 文件</button>
-    <div class="welcome-hint">兼容新版 / 旧版 XMind · 纯浏览器本地解析，文件不会上传</div>
+    <button id="btnNewXmind" class="ghost-btn" title="新建空白脑图，直接进入编辑态（Tab 加子节点 / Enter 加同级）">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"/>
+        <line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      新建 XMind
+    </button>
+    <div class="welcome-hint">兼容新版 / 旧版 XMind · 纯浏览器本地解析，文件不会上传<br>左边打开已有 .xmind，「新建 XMind」图标从空白脑图开始编辑，「导出 HTML」保存成果</div>
   </div>
 </div>
 <div id="dropMask">松开鼠标，导入 .xmind</div>
@@ -231,6 +253,7 @@
 
   var currentScale = 1;
   var currentSheet = 0;
+  var panOffset = { x: 0, y: 0 };  // 空白拖拽产生的画布位移（与滚动条无关，内容不溢出时也能拖）
   var selectedId = null;
   var idSeq = 1;
   var nodeEls = [];
@@ -250,6 +273,13 @@
   function countLeaves(n) {
     if (!n.children || !n.children.length) return 1;
     return n.children.reduce(function (s, c) { return s + countLeaves(c); }, 0);
+  }
+  function textOnColor(hex) {  // 按背景亮度选择前景色，保证自定义配色下文字可读
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return '';
+    var n = parseInt(m[1], 16);
+    var lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+    return lum > 150 ? '#1a1b1e' : '#ffffff';
   }
   function countNodes(n) {
     return 1 + (n.children || []).reduce(function (s, c) { return s + countNodes(c); }, 0);
@@ -312,6 +342,11 @@
     if (depth === 1) {
       box.style.background = palette()[branchIdx % palette().length];
       box.style.borderColor = palette()[branchIdx % palette().length];
+    }
+    if (node.color) {  // 自定义配色优先于分支自动配色
+      box.style.background = node.color;
+      box.style.borderColor = node.color;
+      box.style.color = textOnColor(node.color);
     }
     if (node.note) box.title = node.note;
 
@@ -463,6 +498,7 @@
     });
     treeEl.appendChild(build(sheet.root, 0, 0));
     updateButtons();
+    syncScaleMargins();
     requestAnimationFrame(drawWires);
   }
 
@@ -645,6 +681,149 @@
       a.remove();
     }, 100);
   }
+  // ---------- Markdown 导出 ----------
+  function mdTopic(node, depth, out) {
+    var pad = new Array(depth + 1).join('  ');  // depth 个两级缩进
+    var title = String(node.title || '').split(/\r?\n/).join(' ').trim() || '(未命名)';
+    if (depth === 0) out.push('# ' + title);
+    else out.push(pad.slice(2) + '- ' + title);
+    if (node.note) {
+      String(node.note).split(/\r?\n/).forEach(function (ln) {
+        out.push(depth === 0 ? '> ' + ln : pad + ln);
+      });
+    }
+    (node.children || []).forEach(function (c) { mdTopic(c, depth + 1, out); });
+  }
+  function buildMarkdown(data) {
+    var out = [];
+    var multi = data.sheets.length > 1;
+    data.sheets.forEach(function (s) {
+      if (multi) { out.push('## ' + s.title); out.push(''); }
+      mdTopic(s.root, 0, out);
+      out.push('');
+    });
+    return out.join('\n').replace(/\n+$/, '') + '\n';
+  }
+  function exportMD() {
+    if (!DATA) { alert('请先导入一份 .xmind 文件'); return; }
+    var blob = new Blob([buildMarkdown(DATA)], { type: 'text/markdown;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (DATA.sheets[0].root.title || 'mindmap') + '.md';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 100);
+  }
+  // ---------- 另存为 .xmind（STORE 无压缩 zip，零依赖） ----------
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function buildZip(entries) {  // entries = [{name, data: Uint8Array}]
+    var chunks = [], central = [], offset = 0;
+    var enc = new TextEncoder();
+    entries.forEach(function (e) {
+      var name = enc.encode(e.name);
+      var crc = crc32(e.data);
+      var h = new DataView(new ArrayBuffer(30));   // 本地文件头
+      h.setUint32(0, 0x04034b50, true);
+      h.setUint16(4, 20, true);
+      h.setUint16(6, 0x0800, true);                // UTF-8 文件名
+      h.setUint16(8, 0, true);                     // STORE
+      h.setUint32(14, crc, true);
+      h.setUint32(18, e.data.length, true);
+      h.setUint32(22, e.data.length, true);
+      h.setUint16(26, name.length, true);
+      var c = new DataView(new ArrayBuffer(46));   // 中央目录
+      c.setUint32(0, 0x02014b50, true);
+      c.setUint16(4, 20, true);
+      c.setUint16(6, 20, true);
+      c.setUint16(8, 0x0800, true);
+      c.setUint16(10, 0, true);
+      c.setUint32(16, crc, true);
+      c.setUint32(20, e.data.length, true);
+      c.setUint32(24, e.data.length, true);
+      c.setUint16(28, name.length, true);
+      c.setUint32(42, offset, true);
+      chunks.push(new Uint8Array(h.buffer), name, e.data);
+      central.push(new Uint8Array(c.buffer), name);
+      offset += 30 + name.length + e.data.length;
+    });
+    var cdSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));   // EOCD
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true);
+    end.setUint32(12, cdSize, true);
+    end.setUint32(16, offset, true);
+    return new Blob(chunks.concat(central, [new Uint8Array(end.buffer)]), { type: 'application/zip' });
+  }
+  function topicToXmind(node) {
+    var t = { id: 'n' + node._id, title: node.title };
+    if (node.note) t.notes = { plain: { content: node.note } };
+    if (node.color) t.style = { properties: { 'svg:fill': node.color } };
+    if (node.children && node.children.length) {
+      t.children = { attached: node.children.map(topicToXmind) };
+    }
+    return t;
+  }
+  function buildXmindBlob(data) {
+    var enc = new TextEncoder();
+    var content = data.sheets.map(function (s) {
+      return { title: s.title, rootTopic: topicToXmind(s.root) };
+    });
+    return buildZip([
+      { name: 'content.json', data: enc.encode(JSON.stringify(content)) },
+      { name: 'metadata.json', data: enc.encode(JSON.stringify({ creator: { name: 'xmind2html', version: '1.0' } })) },
+      { name: 'manifest.json', data: enc.encode(JSON.stringify({ 'file-entries': { 'content.json': {}, 'metadata.json': {} } })) },
+    ]);
+  }
+  function saveAsXmind() {
+    if (!DATA) { alert('请先导入或新建一份脑图'); return; }
+    var blob = buildXmindBlob(DATA);
+    var name = (DATA.sheets[0].root.title || 'mindmap') + '.xmind';
+    if (window.showSaveFilePicker) {
+      var savedName = name;
+      window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: 'XMind 脑图', accept: { 'application/zip': ['.xmind'] } }],
+      }).then(function (handle) {
+        savedName = handle.name || name;
+        return handle.createWritable().then(function (w) {
+          return w.write(blob).then(function () { return w.close(); });
+        });
+      }).then(function () {
+        alert('已保存：' + savedName);
+      }).catch(function (e) {
+        if (e && e.name === 'AbortError') return;  // 用户取消，不提示
+        alert('保存失败：' + (e && e.message));
+      });
+      return;
+    }
+    // 不支持保存位置选择的浏览器：退化为下载
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 100);
+  }
   function resetAll() {
     if (!DATA) return;
     if (!confirm('放弃所有本地编辑，恢复为最初导入的内容？')) return;
@@ -689,16 +868,43 @@
     document.getElementById('btnSibling').disabled = !hasSel;
     document.getElementById('btnRename').disabled = !hasSel;
     document.getElementById('btnNote').disabled = !hasSel;
+    document.getElementById('btnColor').disabled = !hasSel;
     document.getElementById('btnDelete').disabled = !hasSel;
     document.getElementById('btnUndo').disabled = !DATA || !undoStack.length;
     document.getElementById('btnRedo').disabled = !DATA || !redoStack.length;
     document.getElementById('btnExport').disabled = !DATA;
+    document.getElementById('btnExportMd').disabled = !DATA;
+    document.getElementById('btnSaveAs').disabled = !DATA;
     document.getElementById('btnReset').disabled = !DATA;
   }
   document.getElementById('btnChild').addEventListener('click', addChild);
   document.getElementById('btnSibling').addEventListener('click', addSibling);
   document.getElementById('btnDelete').addEventListener('click', deleteNode);
   document.getElementById('btnNote').addEventListener('click', editNote);
+
+  // ---------- 节点自定义配色 ----------
+  var colorInput = document.getElementById('colorInput');
+  document.getElementById('btnColor').addEventListener('click', function () {
+    var sel = DATA && findNode(selectedId);
+    if (!sel) return;
+    if (sel.color) {
+      if (confirm('该节点已有自定义配色（' + sel.color + '），是否恢复默认配色？\n确定 = 恢复默认；取消 = 重新选择颜色')) {
+        pushUndo();
+        delete sel.color;
+        afterEdit(sel._id, false);
+        return;
+      }
+    }
+    colorInput.value = sel.color || '#5b8cff';
+    colorInput.click();
+  });
+  colorInput.addEventListener('change', function () {
+    var sel = DATA && findNode(selectedId);
+    if (!sel) return;
+    pushUndo();
+    sel.color = colorInput.value;
+    afterEdit(sel._id, false);
+  });
   document.getElementById('btnRename').addEventListener('click', function () {
     if (!DATA) return;
     var sel = findNode(selectedId);
@@ -709,6 +915,8 @@
   document.getElementById('btnUndo').addEventListener('click', undo);
   document.getElementById('btnRedo').addEventListener('click', redo);
   document.getElementById('btnExport').addEventListener('click', exportHTML);
+  document.getElementById('btnExportMd').addEventListener('click', exportMD);
+  document.getElementById('btnSaveAs').addEventListener('click', saveAsXmind);
   document.getElementById('btnReset').addEventListener('click', resetAll);
 
   document.addEventListener('keydown', function (ev) {
@@ -734,13 +942,59 @@
   var zoomResetBtn = document.getElementById('zoomReset');
   function setScale(s) {
     currentScale = Math.min(2, Math.max(0.3, s));
-    canvas.style.transform = 'scale(' + currentScale + ')';
+    applyCanvasTransform();
     zoomResetBtn.textContent = Math.round(currentScale * 100) + '%';
+    syncScaleMargins();
     requestAnimationFrame(drawWires);
+  }
+  function applyCanvasTransform() {
+    canvas.style.transform =
+      'translate(' + panOffset.x + 'px,' + panOffset.y + 'px) scale(' + currentScale + ')';
+  }
+  function syncScaleMargins() {
+    // transform 不改变布局尺寸：用 margin 把滚动区域补偿到缩放后的可视尺寸，
+    // 保证放大后向右 / 向下拖拽也能到达内容边缘
+    canvas.style.marginRight = ((currentScale - 1) * canvas.offsetWidth) + 'px';
+    canvas.style.marginBottom = ((currentScale - 1) * canvas.offsetHeight) + 'px';
   }
   document.getElementById('zoomIn').addEventListener('click', function () { setScale(currentScale + 0.1); });
   document.getElementById('zoomOut').addEventListener('click', function () { setScale(currentScale - 0.1); });
   zoomResetBtn.addEventListener('click', function () { setScale(1); });
+
+  // ---------- 空白处按住拖拽平移视图（自由平移，单节点 / 无滚动条时同样有效） ----------
+  var viewportEl = document.getElementById('viewport');
+  var panning = null;
+  viewportEl.addEventListener('mousedown', function (ev) {
+    if (ev.button !== 0) return;
+    // 只在空白处启动平移；节点、按钮等交互元素走各自原有逻辑
+    if (ev.target.closest && ev.target.closest('.box, button, input, textarea, a, .tabs')) return;
+    panning = { x: ev.clientX, y: ev.clientY, ox: panOffset.x, oy: panOffset.y };
+    viewportEl.classList.add('panning');
+    ev.preventDefault();  // 避免拖拽时选中文字
+  });
+  window.addEventListener('mousemove', function (ev) {
+    if (!panning) return;
+    // 内容跟随光标：translate 直接位移画布，不依赖滚动条
+    panOffset.x = panning.ox + (ev.clientX - panning.x);
+    panOffset.y = panning.oy + (ev.clientY - panning.y);
+    applyCanvasTransform();
+    requestAnimationFrame(drawWires);
+  });
+  window.addEventListener('mouseup', function () {
+    if (!panning) return;
+    panning = null;
+    viewportEl.classList.remove('panning');
+  });
+  // 一键回到视角原点（位移与滚动都归零）
+  document.getElementById('btnHome').addEventListener('click', function () {
+    panning = null;
+    viewportEl.classList.remove('panning');
+    panOffset = { x: 0, y: 0 };
+    applyCanvasTransform();
+    viewportEl.scrollLeft = 0;
+    viewportEl.scrollTop = 0;
+    requestAnimationFrame(drawWires);
+  });
 
   document.getElementById('expandAll').addEventListener('click', function () {
     if (!DATA) return;
@@ -770,6 +1024,8 @@
     if (t.notes && t.notes.plain && (t.notes.plain.content || '').trim()) {
       node.note = t.notes.plain.content.trim();
     }
+    var fill = t.style && t.style.properties && t.style.properties['svg:fill'];
+    if (fill) node.color = fill;
     var kids = (t.children && t.children.attached || []).map(topicFromJson);
     if (kids.length) node.children = kids;
     return node;
@@ -890,6 +1146,8 @@
       selectedId = null;
       undoStack = []; redoStack = [];
       collapsed = {};
+      panOffset = { x: 0, y: 0 };  // 换图后回到视角原点
+      applyCanvasTransform();
       welcome.classList.add('hidden');
       buildTabs();
       foot.textContent = FOOT_TEXT;
@@ -908,6 +1166,24 @@
     var f = fileInput.files[0];
     fileInput.value = '';
     importFile(f);
+  });
+
+  // ---------- 新建 XMind：创建空白脑图并直接进入编辑态 ----------
+  document.getElementById('btnNewXmind').addEventListener('click', function () {
+    DATA = { sheets: [{ title: '画布 1', root: { title: '中心主题' } }] };
+    reassignAll();
+    currentSheet = 0;
+    selectedId = null;
+    undoStack = []; redoStack = [];
+    collapsed = {};
+    panOffset = { x: 0, y: 0 };  // 新脑图回到视角原点
+    applyCanvasTransform();
+    welcome.classList.add('hidden');
+    buildTabs();
+    foot.textContent = FOOT_TEXT;
+    saveLocal();
+    render();
+    markDirty();
   });
 
   // 整窗拖拽 .xmind 文件导入
@@ -974,22 +1250,8 @@
     welcome.classList.add('hidden');
     buildTabs();
     render();
-  } else {
-    // 应用模式：尝试恢复上次会话
-    try {
-      var last = localStorage.getItem(storageKey());
-      if (last) {
-        var parsedLast = JSON.parse(last);
-        if (parsedLast && parsedLast.sheets) {
-          DATA = parsedLast;
-          reassignAll();
-          welcome.classList.add('hidden');
-          buildTabs();
-          render();
-        }
-      }
-    } catch (e) {}
   }
+  // 应用模式（无内嵌数据）：每次启动都停在主页，过往的打开记录不自动应用
   updateButtons();
 })();
 </script>

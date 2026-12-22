@@ -18,6 +18,8 @@ xmind2html — 将 .xmind 思维导图转换为独立可交互、可编辑的 HT
     python xmind2html.py 导图.xmind                 # 输出同目录同名 .html
     python xmind2html.py 导图.xmind -o out.html     # 指定输出路径
     python xmind2html.py 导图.xmind --title 标题    # 覆盖页面标题
+    python xmind2html.py 导图.xmind -o out.md       # 输出 Markdown 大纲（按扩展名识别）
+    python xmind2html.py 导图.xmind -f md           # 显式指定输出格式
 """
 
 import argparse
@@ -43,6 +45,10 @@ def _topic_from_json(t):
         content = (plain.get("content") or "").strip()
         if content:
             node["note"] = content
+    style = t.get("style") or {}
+    fill = (style.get("properties") or {}).get("svg:fill")
+    if fill:
+        node["color"] = fill
     children = (t.get("children") or {}).get("attached") or []
     kids = [_topic_from_json(c) for c in children]
     if kids:
@@ -182,11 +188,56 @@ def _escape_html(s):
              .replace('"', "&quot;"))
 
 
-def convert(input_path, output_path=None, title=None):
+# ---------------------------------------------------------------------------
+# 生成：Markdown 大纲
+# ---------------------------------------------------------------------------
+
+def _md_topic(node, depth, lines):
+    """把统一结构的节点追加为 Markdown 行。
+
+    depth=0 为根节点（# 标题），其余为无序列表，每深一层多缩进两格；
+    备注写在节点下方、按当前层级缩进（根节点备注用引用块）。
+    """
+    title = " ".join((node.get("title") or "").splitlines()).strip() or "(未命名)"
+    if depth == 0:
+        lines.append("# " + title)
+        note_pad = ""
+    else:
+        lines.append("  " * (depth - 1) + "- " + title)
+        note_pad = "  " * depth
+    note = node.get("note")
+    if note:
+        for ln in note.splitlines():
+            lines.append((note_pad + ln) if note_pad else ("> " + ln))
+    for c in node.get("children") or []:
+        _md_topic(c, depth + 1, lines)
+
+
+def render_markdown(data):
+    """把解析结果转成 Markdown 大纲文本（多画布时每个画布一个 ## 小节）。"""
+    lines = []
+    multi = len(data["sheets"]) > 1
+    for sheet in data["sheets"]:
+        if multi:
+            lines.append("## " + sheet["title"])
+            lines.append("")
+        _md_topic(sheet["root"], 0, lines)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def convert(input_path, output_path=None, title=None, fmt=None):
     data = parse_xmind(input_path)
+    if fmt is None:  # 未显式指定时按输出扩展名推断
+        fmt = "md" if (output_path or "").lower().endswith(".md") else "html"
     if output_path is None:
         base, _ = os.path.splitext(input_path)
-        output_path = base + ".html"
+        output_path = base + "." + fmt
+    if fmt == "md":
+        md = render_markdown(data)
+        with open(output_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(md)
+        return output_path
     if title is None:
         title = data["sheets"][0]["root"]["title"]
     html = render_html(data, title)
@@ -200,8 +251,10 @@ def main(argv=None):
         prog="xmind2html",
         description="将 .xmind 思维导图转换为独立可交互、可编辑的 HTML 页面")
     parser.add_argument("input", help="输入的 .xmind 文件路径")
-    parser.add_argument("-o", "--output", help="输出的 .html 文件路径（默认与输入同名）")
-    parser.add_argument("--title", help="覆盖页面标题（默认使用根节点标题）")
+    parser.add_argument("-o", "--output", help="输出文件路径（默认与输入同名，按扩展名决定 .html / .md）")
+    parser.add_argument("-f", "--format", choices=["html", "md"], default=None,
+                        help="输出格式（默认按 -o 扩展名推断，无 -o 时为 html）")
+    parser.add_argument("--title", help="覆盖页面标题（默认使用根节点标题，仅 HTML 输出有效）")
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     args = parser.parse_args(argv)
 
@@ -210,7 +263,7 @@ def main(argv=None):
         return 1
 
     try:
-        out = convert(args.input, args.output, args.title)
+        out = convert(args.input, args.output, args.title, args.format)
     except Exception as e:
         print("转换失败：%s" % e, file=sys.stderr)
         return 2
