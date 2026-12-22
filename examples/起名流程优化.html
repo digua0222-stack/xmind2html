@@ -181,11 +181,12 @@
   <span class="legend" id="legend"></span>
   <span class="spacer"></span>
   <div class="btns">
-    <button id="btnChild" title="为选中节点添加子节点（Tab）">+ 子节点</button>
+    <button id="btnChild" title="为选中节点添加子节点（Tab / Insert）">+ 子节点</button>
     <button id="btnSibling" title="为选中节点添加同级节点（Enter）">+ 同级</button>
     <button id="btnRename" title="重命名选中节点（F2 / 双击）">重命名</button>
     <button id="btnNote" title="编辑选中节点备注">备注</button>
     <button id="btnColor" title="自定义选中节点配色（再次点击可恢复默认配色）">配色</button>
+    <button id="btnFontColor" title="自定义选中节点字体颜色（再次点击可恢复默认）">字色</button>
     <button id="btnDelete" title="删除选中节点（Delete）">删除</button>
     <span class="sep"></span>
     <button id="btnUndo" title="撤销（Ctrl+Z）">撤销</button>
@@ -215,6 +216,7 @@
 </div>
 <input type="file" id="fileInput" accept=".xmind" style="display:none">
 <input type="color" id="colorInput" style="display:none">
+<input type="color" id="fontColorInput" style="display:none">
 <div id="welcome">
   <div class="welcome-card">
     <div class="welcome-title">xmind2html</div>
@@ -231,7 +233,7 @@
   </div>
 </div>
 <div id="dropMask">松开鼠标，导入 .xmind</div>
-<footer id="foot">由 xmind2html 生成 · 单击选中，双击重命名，拖拽移动节点 · Tab 加子节点 / Enter 加同级 / Delete 删除 · 「导入 .xmind」直接换图，「导出 HTML」保存成果</footer>
+<footer id="foot">由 xmind2html 生成 · 单击选中，双击重命名，拖拽移动节点 · Tab / Insert 加子节点 / Enter 加同级 / Delete 删除 · 「导入 .xmind」直接换图，「导出 HTML」保存成果</footer>
 
 <script id="mindmap-data" type="application/json">{"sheets": [{"title": "画布 1", "root": {"title": "起名流程优化", "children": [{"title": "创建规则", "children": [{"title": "弹窗规则", "children": [{"title": "账号未创建过角色，登录魂斗罗", "children": [{"title": "弹出剧情模式+禁区突围模式2选1弹窗"}, {"title": "屏蔽老玩家选择项正确"}, {"title": "选项的宣传与UI正确"}]}, {"title": "账号已创建过角色，登录魂斗罗", "children": [{"title": "弹出老玩家+剧情模式+禁区突围模式3选1弹窗"}, {"title": "选项的宣传与UI正确"}]}, {"title": "87版新增开服时间限制", "children": [{"title": "开服时间≤7时弹窗屏蔽老玩家选项"}, {"title": "选项的宣传与UI正确"}, {"title": "常量表新增配置正确"}]}]}, {"title": "选项创建", "children": [{"title": "老玩家创建", "children": [{"title": "弹窗提示损失的道具提示弹窗"}, {"title": "点击继续创建进入自动创建流程正确"}, {"title": "点击返回，返回到选择界面正确"}, {"title": "跳过新主线前3章并关闭所有引导"}, {"title": "展示道具与关卡对应道具一致正确"}, {"title": "新主线关卡自动通关前三章正确"}, {"title": "新关卡宝箱变更已领取正确"}, {"title": "等级固定达到17级正确"}]}, {"title": "新玩家创建", "children": [{"title": "进入自动创建流程正确"}, {"title": "进入新关卡引导流程正确"}, {"title": "新玩家礼包邮件发送正确"}]}, {"title": "禁区突围创建", "children": [{"title": "进入自动创建流程正确"}, {"title": "进入禁区突围新手关卡正确"}, {"title": "新玩家礼包邮件发送正确"}]}]}]}, {"title": "自动创建流程", "children": [{"title": "常量新增自动创建开关配置", "children": [{"title": "配置开启", "children": [{"title": "创建账号进入自动创建流程正确"}, {"title": "不再进入建号界面正确"}]}, {"title": "配置关闭", "children": [{"title": "创建账号进入手动创建正确"}, {"title": "自动创建功能关闭正确"}]}]}, {"title": "名称生成", "children": [{"title": "随机名称", "children": [{"title": "自动创建角色随机生成名称正确"}, {"title": "名称不会重复正确"}, {"title": "名称重复率过高使用唯一编码命名"}]}, {"title": "唯一编码", "children": [{"title": "Name表新增随机池"}, {"title": "随机池由字母和数字生成"}]}]}, {"title": "名称校验", "children": [{"title": "敏感校验", "children": [{"title": "随机的名称不会出现敏感字正确"}, {"title": "敏感组词不会出现正确"}]}]}, {"title": "改名卡赠送", "children": [{"title": "老账号登录", "children": [{"title": "新版本登录不会赠送正确"}, {"title": "改名逻辑不变正确"}]}, {"title": "新版本创建登录", "children": [{"title": "自动赠送一张改名卡正确"}, {"title": "改名卡到账正确"}, {"title": "改名逻辑不变正确"}]}]}, {"title": "登录大厅", "children": [{"title": "老玩家创建登录", "children": [{"title": "老剧情跳过互脸弹窗屏蔽正确"}, {"title": "新关卡跳过互脸弹窗展示正确"}, {"title": "不触发新关卡新手引导正确"}]}, {"title": "新玩家创建登录", "children": [{"title": "不会有互脸弹窗正确"}, {"title": "触发新手关卡引导正确"}]}]}, {"title": "其他异常", "children": [{"title": "在点击确认创建前杀进程，重登", "children": [{"title": "重新进入选择创建模式正确"}, {"title": "各模式创建流程正确"}]}, {"title": "在点击确认创建后的过程中杀进程", "children": [{"title": "已完成自动创建正确"}, {"title": "重登进入游戏正确"}, {"title": "进入游戏与选择的创建模式一致正确"}]}, {"title": "在点击确认创建后的过程中断网重连", "children": [{"title": "继续自动创建流程正确"}, {"title": "进入游戏与选择的创建模式一致正确"}]}]}]}]}}]}</script>
 <script>
@@ -346,13 +348,14 @@
     if (node.color) {  // 自定义配色优先于分支自动配色
       box.style.background = node.color;
       box.style.borderColor = node.color;
-      box.style.color = textOnColor(node.color);
+      box.style.color = node.fontColor || textOnColor(node.color);
     }
     if (node.note) box.title = node.note;
 
     var t = document.createElement('span');
     t.className = 't';
     t.textContent = node.title;
+    if (node.fontColor) t.style.color = node.fontColor;  // 自定义字体颜色
     box.appendChild(t);
 
     if (node.note) {
@@ -774,7 +777,10 @@
   function topicToXmind(node) {
     var t = { id: 'n' + node._id, title: node.title };
     if (node.note) t.notes = { plain: { content: node.note } };
-    if (node.color) t.style = { properties: { 'svg:fill': node.color } };
+    var props = {};
+    if (node.color) props['svg:fill'] = node.color;
+    if (node.fontColor) props['fo:color'] = node.fontColor;
+    if (Object.keys(props).length) t.style = { properties: props };
     if (node.children && node.children.length) {
       t.children = { attached: node.children.map(topicToXmind) };
     }
@@ -869,6 +875,7 @@
     document.getElementById('btnRename').disabled = !hasSel;
     document.getElementById('btnNote').disabled = !hasSel;
     document.getElementById('btnColor').disabled = !hasSel;
+    document.getElementById('btnFontColor').disabled = !hasSel;
     document.getElementById('btnDelete').disabled = !hasSel;
     document.getElementById('btnUndo').disabled = !DATA || !undoStack.length;
     document.getElementById('btnRedo').disabled = !DATA || !redoStack.length;
@@ -905,6 +912,44 @@
     sel.color = colorInput.value;
     afterEdit(sel._id, false);
   });
+
+  // ---------- 节点字体颜色 ----------
+  var fontColorInput = document.getElementById('fontColorInput');
+  function rgbToHex(rgb) {
+    var m = (rgb || '').match(/\d+/g);
+    if (!m || m.length < 3) return null;
+    return '#' + m.slice(0, 3).map(function (v) {
+      return ('0' + Number(v).toString(16)).slice(-2);
+    }).join('');
+  }
+  document.getElementById('btnFontColor').addEventListener('click', function () {
+    var sel = DATA && findNode(selectedId);
+    if (!sel) return;
+    if (sel.fontColor) {
+      if (confirm('该节点已有自定义字体颜色（' + sel.fontColor + '），是否恢复默认？\n确定 = 恢复默认；取消 = 重新选择颜色')) {
+        pushUndo();
+        delete sel.fontColor;
+        afterEdit(sel._id, false);
+        return;
+      }
+    }
+    // 默认取当前实际渲染的字色，便于在此基础上微调
+    var current = null;
+    var entry = nodeEls.find(function (e) { return e.node._id === selectedId; });
+    if (entry) {
+      var ts = entry.box.querySelector('.t');
+      if (ts) current = rgbToHex(getComputedStyle(ts).color);
+    }
+    fontColorInput.value = sel.fontColor || current || '#e8e9ec';
+    fontColorInput.click();
+  });
+  fontColorInput.addEventListener('change', function () {
+    var sel = DATA && findNode(selectedId);
+    if (!sel) return;
+    pushUndo();
+    sel.fontColor = fontColorInput.value;
+    afterEdit(sel._id, false);
+  });
   document.getElementById('btnRename').addEventListener('click', function () {
     if (!DATA) return;
     var sel = findNode(selectedId);
@@ -932,7 +977,7 @@
       ev.preventDefault(); redo(); return;
     }
     if (selectedId == null) return;
-    if (ev.key === 'Tab') { ev.preventDefault(); addChild(); }
+    if (ev.key === 'Tab' || ev.key === 'Insert') { ev.preventDefault(); addChild(); }
     else if (ev.key === 'Enter') { ev.preventDefault(); addSibling(); }
     else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteNode(); }
     else if (ev.key === 'F2') { ev.preventDefault(); document.getElementById('btnRename').click(); }
@@ -966,6 +1011,8 @@
   var panning = null;
   viewportEl.addEventListener('mousedown', function (ev) {
     if (ev.button !== 0) return;
+    // 文字编辑态点击空白：不拦截、不平移——让输入框自然失焦，提交文字并退出编辑态
+    if (editing) return;
     // 只在空白处启动平移；节点、按钮等交互元素走各自原有逻辑
     if (ev.target.closest && ev.target.closest('.box, button, input, textarea, a, .tabs')) return;
     panning = { x: ev.clientX, y: ev.clientY, ox: panOffset.x, oy: panOffset.y };
@@ -1026,6 +1073,8 @@
     }
     var fill = t.style && t.style.properties && t.style.properties['svg:fill'];
     if (fill) node.color = fill;
+    var fgc = t.style && t.style.properties && t.style.properties['fo:color'];
+    if (fgc) node.fontColor = fgc;
     var kids = (t.children && t.children.attached || []).map(topicFromJson);
     if (kids.length) node.children = kids;
     return node;

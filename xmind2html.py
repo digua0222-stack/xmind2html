@@ -46,9 +46,13 @@ def _topic_from_json(t):
         if content:
             node["note"] = content
     style = t.get("style") or {}
-    fill = (style.get("properties") or {}).get("svg:fill")
+    props = style.get("properties") or {}
+    fill = props.get("svg:fill")
     if fill:
         node["color"] = fill
+    font_color = props.get("fo:color")
+    if font_color:
+        node["fontColor"] = font_color
     children = (t.get("children") or {}).get("attached") or []
     kids = [_topic_from_json(c) for c in children]
     if kids:

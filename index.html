@@ -181,11 +181,12 @@
   <span class="legend" id="legend"></span>
   <span class="spacer"></span>
   <div class="btns">
-    <button id="btnChild" title="为选中节点添加子节点（Tab）">+ 子节点</button>
+    <button id="btnChild" title="为选中节点添加子节点（Tab / Insert）">+ 子节点</button>
     <button id="btnSibling" title="为选中节点添加同级节点（Enter）">+ 同级</button>
     <button id="btnRename" title="重命名选中节点（F2 / 双击）">重命名</button>
     <button id="btnNote" title="编辑选中节点备注">备注</button>
     <button id="btnColor" title="自定义选中节点配色（再次点击可恢复默认配色）">配色</button>
+    <button id="btnFontColor" title="自定义选中节点字体颜色（再次点击可恢复默认）">字色</button>
     <button id="btnDelete" title="删除选中节点（Delete）">删除</button>
     <span class="sep"></span>
     <button id="btnUndo" title="撤销（Ctrl+Z）">撤销</button>
@@ -215,6 +216,7 @@
 </div>
 <input type="file" id="fileInput" accept=".xmind" style="display:none">
 <input type="color" id="colorInput" style="display:none">
+<input type="color" id="fontColorInput" style="display:none">
 <div id="welcome">
   <div class="welcome-card">
     <div class="welcome-title">xmind2html</div>
@@ -231,7 +233,7 @@
   </div>
 </div>
 <div id="dropMask">松开鼠标，导入 .xmind</div>
-<footer id="foot">由 xmind2html 生成 · 单击选中，双击重命名，拖拽移动节点 · Tab 加子节点 / Enter 加同级 / Delete 删除 · 「导入 .xmind」直接换图，「导出 HTML」保存成果</footer>
+<footer id="foot">由 xmind2html 生成 · 单击选中，双击重命名，拖拽移动节点 · Tab / Insert 加子节点 / Enter 加同级 / Delete 删除 · 「导入 .xmind」直接换图，「导出 HTML」保存成果</footer>
 
 <script id="mindmap-data" type="application/json">null</script>
 <script>
@@ -346,13 +348,14 @@
     if (node.color) {  // 自定义配色优先于分支自动配色
       box.style.background = node.color;
       box.style.borderColor = node.color;
-      box.style.color = textOnColor(node.color);
+      box.style.color = node.fontColor || textOnColor(node.color);
     }
     if (node.note) box.title = node.note;
 
     var t = document.createElement('span');
     t.className = 't';
     t.textContent = node.title;
+    if (node.fontColor) t.style.color = node.fontColor;  // 自定义字体颜色
     box.appendChild(t);
 
     if (node.note) {
@@ -774,7 +777,10 @@
   function topicToXmind(node) {
     var t = { id: 'n' + node._id, title: node.title };
     if (node.note) t.notes = { plain: { content: node.note } };
-    if (node.color) t.style = { properties: { 'svg:fill': node.color } };
+    var props = {};
+    if (node.color) props['svg:fill'] = node.color;
+    if (node.fontColor) props['fo:color'] = node.fontColor;
+    if (Object.keys(props).length) t.style = { properties: props };
     if (node.children && node.children.length) {
       t.children = { attached: node.children.map(topicToXmind) };
     }
@@ -869,6 +875,7 @@
     document.getElementById('btnRename').disabled = !hasSel;
     document.getElementById('btnNote').disabled = !hasSel;
     document.getElementById('btnColor').disabled = !hasSel;
+    document.getElementById('btnFontColor').disabled = !hasSel;
     document.getElementById('btnDelete').disabled = !hasSel;
     document.getElementById('btnUndo').disabled = !DATA || !undoStack.length;
     document.getElementById('btnRedo').disabled = !DATA || !redoStack.length;
@@ -905,6 +912,44 @@
     sel.color = colorInput.value;
     afterEdit(sel._id, false);
   });
+
+  // ---------- 节点字体颜色 ----------
+  var fontColorInput = document.getElementById('fontColorInput');
+  function rgbToHex(rgb) {
+    var m = (rgb || '').match(/\d+/g);
+    if (!m || m.length < 3) return null;
+    return '#' + m.slice(0, 3).map(function (v) {
+      return ('0' + Number(v).toString(16)).slice(-2);
+    }).join('');
+  }
+  document.getElementById('btnFontColor').addEventListener('click', function () {
+    var sel = DATA && findNode(selectedId);
+    if (!sel) return;
+    if (sel.fontColor) {
+      if (confirm('该节点已有自定义字体颜色（' + sel.fontColor + '），是否恢复默认？\n确定 = 恢复默认；取消 = 重新选择颜色')) {
+        pushUndo();
+        delete sel.fontColor;
+        afterEdit(sel._id, false);
+        return;
+      }
+    }
+    // 默认取当前实际渲染的字色，便于在此基础上微调
+    var current = null;
+    var entry = nodeEls.find(function (e) { return e.node._id === selectedId; });
+    if (entry) {
+      var ts = entry.box.querySelector('.t');
+      if (ts) current = rgbToHex(getComputedStyle(ts).color);
+    }
+    fontColorInput.value = sel.fontColor || current || '#e8e9ec';
+    fontColorInput.click();
+  });
+  fontColorInput.addEventListener('change', function () {
+    var sel = DATA && findNode(selectedId);
+    if (!sel) return;
+    pushUndo();
+    sel.fontColor = fontColorInput.value;
+    afterEdit(sel._id, false);
+  });
   document.getElementById('btnRename').addEventListener('click', function () {
     if (!DATA) return;
     var sel = findNode(selectedId);
@@ -932,7 +977,7 @@
       ev.preventDefault(); redo(); return;
     }
     if (selectedId == null) return;
-    if (ev.key === 'Tab') { ev.preventDefault(); addChild(); }
+    if (ev.key === 'Tab' || ev.key === 'Insert') { ev.preventDefault(); addChild(); }
     else if (ev.key === 'Enter') { ev.preventDefault(); addSibling(); }
     else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteNode(); }
     else if (ev.key === 'F2') { ev.preventDefault(); document.getElementById('btnRename').click(); }
@@ -966,6 +1011,8 @@
   var panning = null;
   viewportEl.addEventListener('mousedown', function (ev) {
     if (ev.button !== 0) return;
+    // 文字编辑态点击空白：不拦截、不平移——让输入框自然失焦，提交文字并退出编辑态
+    if (editing) return;
     // 只在空白处启动平移；节点、按钮等交互元素走各自原有逻辑
     if (ev.target.closest && ev.target.closest('.box, button, input, textarea, a, .tabs')) return;
     panning = { x: ev.clientX, y: ev.clientY, ox: panOffset.x, oy: panOffset.y };
@@ -1026,6 +1073,8 @@
     }
     var fill = t.style && t.style.properties && t.style.properties['svg:fill'];
     if (fill) node.color = fill;
+    var fgc = t.style && t.style.properties && t.style.properties['fo:color'];
+    if (fgc) node.fontColor = fgc;
     var kids = (t.children && t.children.attached || []).map(topicFromJson);
     if (kids.length) node.children = kids;
     return node;
